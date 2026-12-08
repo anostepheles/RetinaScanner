@@ -6,9 +6,6 @@ on:
     types: [published]
   push:
     branches: [main]
-    paths:
-      - "android/**"
-      - ".github/workflows/build-apk.yml"
 
 jobs:
   build:
@@ -16,19 +13,28 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Get trained models from the newest GitHub Release (models.zip)
+      - name: Get trained models (models.zip from newest Release)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p android/app/src/main/assets/models
-          if gh release download --repo "$GITHUB_REPOSITORY" --pattern "models.zip" --dir /tmp/models; then
-            unzip -o /tmp/models/models.zip -d android/app/src/main/assets/models
-          else
-            echo "::warning::No
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern models.zip --dir /tmp/models && unzip -o /tmp/models/models.zip -d android/app/src/main/assets/models || echo "No models.zip yet - building without models"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetinaScan-apk
+          path: android/app/build/outputs/apk/debug/*.apk
