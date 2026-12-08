@@ -1,0 +1,12 @@
+# torch + torchvision come preinstalled on Google Colab
+timm>=1.0
+segmentation-models-pytorch>=0.3.3
+onnx>=1.15
+onnxscript
+onnxruntime>=1.17
+opencv-python-headless
+scikit-learn
+pandas
+scipy
+openpyxl
+kaggle
