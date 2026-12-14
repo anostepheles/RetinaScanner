@@ -192,7 +192,7 @@ private fun ProbBar(p: Prediction, highlight: Boolean) {
 }
 
 private fun summary(r: AnalysisResult, typeName: String): String = buildString {
-    appendLine("RetinaScan (AI, education only — not a diagnosis)")
+    appendLine("RetinaScan by RMaganMD (AI, education only — not a diagnosis)")
     appendLine("Scan type: $typeName")
     if (r.drGrade.isNotEmpty()) {
         val b = r.drGrade.maxBy { it.prob }

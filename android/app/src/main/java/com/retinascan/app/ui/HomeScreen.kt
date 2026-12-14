@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.retinascan.app.ml.Analyzer
@@ -61,6 +62,7 @@ fun HomeScreen(analyzer: Analyzer, onCamera: () -> Unit, onPicked: (Bitmap) -> U
     ) {
         Spacer(Modifier.height(12.dp))
         Text("RetinaScan", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        Text("by RMaganMD", fontSize = 14.sp, color = Color(0xFFB8BEC6))
         Text(
             "Photograph a fundus photo or OCT B-scan on a monitor. The app identifies the scan type, " +
                 "suggests diagnoses and marks findings.",
@@ -110,5 +112,12 @@ fun HomeScreen(analyzer: Analyzer, onCamera: () -> Unit, onPicked: (Bitmap) -> U
                 fontSize = 13.sp,
             )
         }
+        Text(
+            "RetinaScan © RMaganMD",
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+            color = Color(0xFF6E747C),
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+        )
     }
 }
