@@ -179,7 +179,10 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 private fun ProbBar(p: Prediction, highlight: Boolean) {
     Column {
         Row {
-            Text(p.name, modifier = Modifier.weight(1f), fontSize = 14.sp, color = if (highlight) Color.White else Muted)
+            Text(
+                p.name + if (p.lowData) "  · limited data" else "",
+                modifier = Modifier.weight(1f), fontSize = 14.sp, color = if (highlight) Color.White else Muted,
+            )
             Text("${(p.prob * 100).toInt()}%", fontSize = 14.sp, color = if (highlight) Color.White else Muted)
         }
         LinearProgressIndicator(
@@ -199,6 +202,8 @@ private fun summary(r: AnalysisResult, typeName: String): String = buildString {
         appendLine("DR grade: ${b.name} (${(b.prob * 100).toInt()}%)")
     }
     val pos = r.diagnoses.filter { it.positive }
-    if (pos.isNotEmpty()) appendLine("Possible: " + pos.joinToString { "${it.name} ${(it.prob * 100).toInt()}%" })
+    if (pos.isNotEmpty()) appendLine("Possible: " + pos.joinToString {
+        "${it.name} ${(it.prob * 100).toInt()}%" + if (it.lowData) " (limited data)" else ""
+    })
     r.findings.forEach { appendLine("${it.title}: ${it.detail}") }
 }

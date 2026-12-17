@@ -3,10 +3,12 @@ package com.retinascan.app.ml
 import ai.onnxruntime.OrtEnvironment
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Matrix
 
 enum class ScanType(val label: String) { AUTO("Auto"), FUNDUS("Fundus"), OCT("OCT") }
 
-data class Prediction(val name: String, val prob: Float, val threshold: Float) {
+/** lowData = the model saw fewer than 50 training examples of this condition, so treat it with extra caution. */
+data class Prediction(val name: String, val prob: Float, val threshold: Float, val lowData: Boolean = false) {
     val positive get() = prob >= threshold
 }
 
@@ -43,13 +45,52 @@ class Analyzer(private val context: Context) {
         OnnxModel(env, bytes, meta)
     }
 
+    // ---- test-time averaging: analyse a few slightly different views and average them.
+    // Makes results steadier on glare, blur and imperfect crops of monitor photos.
+    private fun flipH(b: Bitmap): Bitmap =
+        Bitmap.createBitmap(b, 0, 0, b.width, b.height, Matrix().apply { preScale(-1f, 1f) }, true)
+
+    private fun centerCrop(b: Bitmap, f: Float): Bitmap {
+        val w = (b.width * f).toInt().coerceAtLeast(1)
+        val h = (b.height * f).toInt().coerceAtLeast(1)
+        return Bitmap.createBitmap(b, (b.width - w) / 2, (b.height - h) / 2, w, h)
+    }
+
+    /** Classifiers: original + mirrored + slightly zoomed view, outputs averaged. */
+    private fun runAveraged(model: OnnxModel, image: Bitmap): Map<String, TensorOut> {
+        val outs = listOf(image, flipH(image), centerCrop(image, 0.92f)).map { model.run(it) }
+        return outs[0].mapValues { (key, first) ->
+            val avg = FloatArray(first.data.size)
+            for (o in outs) {
+                val d = o.getValue(key).data
+                for (i in avg.indices) avg[i] += d[i] / outs.size
+            }
+            TensorOut(avg, first.shape)
+        }
+    }
+
+    /** Segmentation: original + mirrored (mirrored masks flipped back before averaging). */
+    private fun runSegAveraged(model: OnnxModel, image: Bitmap): TensorOut {
+        val a = model.run(image).getValue("masks")
+        val b = model.run(flipH(image)).getValue("masks")
+        val c = a.shape[1].toInt()
+        val h = a.shape[2].toInt()
+        val w = a.shape[3].toInt()
+        val avg = FloatArray(a.data.size)
+        for (ch in 0 until c) for (y in 0 until h) {
+            val row = (ch * h + y) * w
+            for (x in 0 until w) avg[row + x] = (a.data[row + x] + b.data[row + (w - 1 - x)]) / 2f
+        }
+        return TensorOut(avg, a.shape)
+    }
+
     fun analyze(image: Bitmap, forced: ScanType): AnalysisResult {
         val notes = mutableListOf<String>()
         var detected = "unknown"
         var conf: Float? = null
 
         model("router")?.let { r ->
-            val probs = r.run(image).getValue("probs").data
+            val probs = runAveraged(r, image).getValue("probs").data
             val spec = r.meta.outputs.getValue("probs")
             val best = probs.indices.maxBy { probs[it] }
             detected = spec.labels[best]
@@ -82,11 +123,14 @@ class Analyzer(private val context: Context) {
         if (cls == null) {
             notes += "Diagnosis model (${prefix}_cls) not installed."
         } else {
-            val out = cls.run(image)
+            val out = runAveraged(cls, image)
             val spec = cls.meta.outputs.getValue("findings")
             val p = out.getValue("findings").data
             spec.display.forEachIndexed { i, name ->
-                diagnoses += Prediction(name, p[i], spec.thresholds.getOrElse(i) { 0.5f })
+                val n = spec.trainPositives.getOrNull(i)
+                // Never show a condition the model had no training examples of: its output is meaningless.
+                if (n != null && n == 0) return@forEachIndexed
+                diagnoses += Prediction(name, p[i], spec.thresholds.getOrElse(i) { 0.5f }, lowData = n != null && n < 50)
             }
             diagnoses.sortByDescending { it.prob / it.threshold }
             out["dr_grade"]?.let { g ->
@@ -102,7 +146,7 @@ class Analyzer(private val context: Context) {
         if (seg == null) {
             notes += "Findings model (${prefix}_seg) not installed."
         } else {
-            val out = seg.run(image).getValue("masks")
+            val out = runSegAveraged(seg, image)
             val spec = seg.meta.outputs.getValue("masks")
             val h = out.shape[2].toInt()
             val w = out.shape[3].toInt()

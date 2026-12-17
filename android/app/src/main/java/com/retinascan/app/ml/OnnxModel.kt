@@ -15,6 +15,7 @@ data class OutputSpec(
     val display: List<String>,
     val thresholds: List<Float>,
     val colors: List<String>,
+    val trainPositives: List<Int>,
 )
 
 data class ModelMeta(
@@ -44,6 +45,8 @@ data class ModelMeta(
                     display = strList("display").ifEmpty { labels },
                     thresholds = if (th != null) List(th.length()) { th.getDouble(it).toFloat() } else List(labels.size) { 0.5f },
                     colors = strList("colors"),
+                    trainPositives = s.optJSONArray("train_positives")?.let { a -> List(a.length()) { a.getInt(it) } }
+                        ?: emptyList(),
                 )
             }
             val order = o.getJSONArray("output_order")
